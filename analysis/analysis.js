@@ -5,23 +5,23 @@ import { applyUci, kingSquare, legalTargets, outcome, pieceMap } from '/assets/c
 import { createAnalysisEngine } from '/assets/chess/analysis-engine.js';
 import {
   addChild,
-  gradeMove,
   loadPgnGame,
   mainlineAt,
   mainlineNodes,
   moveRows,
-  moverLoss,
   onMainline,
   parseFen,
   readAnalysis,
   rememberAnalysis,
-  sideAccuracy,
   sideLabel,
   sideVariations,
   splitPgnGames,
   treeFromLine,
   whiteCp
 } from '/assets/chess/analysis-model.js';
+import { chessTerminalCp, gradeChessGame } from '/assets/chess/review-chess.js';
+import { gradeInfo } from '/assets/chess/review-grades.js';
+import { explainMove, gradeBadge, gradeLegend, markSquare, reviewSummary } from '/assets/chess/review-view.js';
 
 const ENGINE_URL = '/assets/vendor/stockfish/stockfish-19-lite-single.js';
 const root = document.getElementById('analysis-app');
@@ -39,6 +39,8 @@ let multipv = 2;
 let reviewing = false;
 let notice = '';
 let choices = [];
+let reviewData = null;
+let legendOpen = false;
 const boardApi = { current: null };
 
 function el(tag, className, text) {
@@ -68,6 +70,7 @@ function show(game) {
   headers = loaded.headers;
   tree = treeFromLine(loaded.startFen, loaded.sans, loaded.ucis, loaded.fens);
   current = tree;
+  reviewData = null;
   lines = [];
   notice = '';
   render();
@@ -124,39 +127,65 @@ function sibling(direction) {
   if (next) go(next);
 }
 
+// Stockfish line to centipawns for the side to move; mate in N moves is
+// about 2N-1 plies, kept on the shared mate scale (10000 - plies).
+function moverCp(line) {
+  if (!line) return null;
+  if (line.mate != null && Number.isFinite(line.mate)) return line.mate > 0 ? 10000 - (2 * line.mate - 1) : -10000 + (-2 * line.mate);
+  if (line.cp != null && Number.isFinite(line.cp)) return line.cp;
+  return null;
+}
+
 async function review() {
   if (!tree || reviewing) return;
   reviewing = true;
+  reviewData = null;
   notice = 'Reviewing the main line.';
   render();
   const nodes = [tree].concat(mainlineNodes(tree));
+  const evals = [];
   for (let index = 0; index < nodes.length; index += 1) {
-    const found = await once(nodes[index].fen);
-    if (!found) break;
-    nodes[index].evalCp = whiteCp(found.lines[0], turnOf(nodes[index].fen));
-    nodes[index].best = found.uci;
+    const node = nodes[index];
+    const turn = turnOf(node.fen);
+    const terminal = chessTerminalCp(node.fen);
+    if (terminal != null) {
+      evals.push({ cp: terminal, lines: [] });
+      node.evalCp = turn === 'w' ? terminal : -terminal;
+      node.best = null;
+    } else {
+      const found = await once(node.fen);
+      if (!found) break;
+      const scored = (found.lines || []).map((line) => ({ uci: line.pv && line.pv[0], cp: moverCp(line) })).filter((line) => line.uci && line.cp != null);
+      if (!scored.length && found.uci) scored.push({ uci: found.uci, cp: 0 });
+      evals.push({ cp: scored[0] ? scored[0].cp : 0, lines: scored });
+      node.evalCp = whiteCp(found.lines[0], turn);
+      node.best = found.uci;
+    }
     notice = 'Reviewed ' + (index + 1) + ' of ' + nodes.length + '.';
     render();
   }
-  mainlineNodes(tree).forEach((node) => {
-    const mover = turnOf(node.fen) === 'w' ? 'b' : 'w';
-    const loss = moverLoss(node.parent.evalCp, node.evalCp, mover);
-    const graded = gradeMove({
-      lossCp: loss,
-      matchedBest: node.uci === node.parent.best,
-      checkmate: chessAt(node).isCheckmate()
+  if (evals.length === nodes.length) {
+    const played = nodes.slice(1);
+    reviewData = gradeChessGame({ startFen: tree.fen, ucis: played.map((n) => n.uci), evals });
+    played.forEach((node, i) => {
+      const m = reviewData.moves[i];
+      node.grade = m.grade;
+      node.mark = m.label;
+      node.loss = m.loss;
+      node.ply = m.ply;
+      node.bestSan = m.bestSan;
+      node.bestUci = m.bestUci;
+      node.opening = m.opening;
     });
-    node.loss = graded.lossCp;
-    node.mark = graded.mark;
-  });
+    notice = 'Review finished. Ratings and stored results were not changed.';
+  } else notice = 'Review stopped before the end.';
   reviewing = false;
-  notice = 'Review finished. Ratings and stored results were not changed.';
   render();
 }
 
 function once(fen) {
   return new Promise((resolve) => {
-    if (!engine.search(fen, { multipv: 1, depth: movetime ? 0 : depth, ms: movetime || 300 })) {
+    if (!engine.search(fen, { multipv: 2, depth: movetime ? 0 : depth, ms: movetime || 300 })) {
       resolve(null);
       return;
     }
@@ -171,21 +200,20 @@ function once(fen) {
 }
 
 function accuracy() {
-  const white = [];
-  const black = [];
-  mainlineNodes(tree).forEach((node) => {
-    if (node.loss == null) return;
-    const mover = turnOf(node.fen) === 'w' ? 'b' : 'w';
-    (mover === 'w' ? white : black).push(node.loss);
-  });
-  return { white: sideAccuracy(white), black: sideAccuracy(black) };
+  if (reviewData) return { white: reviewData.accuracy.w, black: reviewData.accuracy.b };
+  return { white: null, black: null };
 }
 
 function moveButton(node) {
   const button = el('button', node === current ? 'is-here' : '');
   button.type = 'button';
   button.append(document.createTextNode(node.san));
-  if (node.mark) button.append(el('span', 'mark mark-' + node.mark.toLowerCase(), node.mark));
+  if (node.grade) {
+    const badge = gradeBadge(node.grade);
+    badge.classList.add('mark', 'mark-' + node.grade);
+    button.append(badge);
+    button.dataset.grade = node.grade;
+  } else if (node.mark) button.append(el('span', 'mark mark-' + node.mark.toLowerCase(), node.mark));
   button.addEventListener('click', () => go(node));
   return button;
 }
@@ -326,6 +354,8 @@ function render() {
       const point = el('button');
       point.type = 'button';
       point.setAttribute('aria-label', 'Move ' + (index + 1) + (node.mark ? ', ' + node.mark : ''));
+      const info = node.grade ? gradeInfo(node.grade) : null;
+      if (info && !['best', 'excellent', 'good', 'book', 'forced'].includes(info.id)) { point.style.background = info.color; point.dataset.grade = info.id; }
       const value = node.evalCp == null ? 0 : Math.max(-400, Math.min(400, node.evalCp));
       point.style.height = (20 + Math.abs(value) / 8) + 'px';
       if (node === current || (current && onMainline(current) && node === current)) point.className = 'is-here';
@@ -334,7 +364,17 @@ function render() {
     });
     const moves = el('div', 'move-tree');
     if (tree.children[0]) renderLine(tree.children[0], moves);
-    side.append(graph, moves);
+    const extra = [];
+    if (current && current.grade) {
+      const explain = el('div', 'review-explain');
+      explain.append(gradeBadge(current.grade), el('span', null, explainMove({ ply: current.ply, san: current.san, grade: current.grade, bestSan: current.bestSan, opening: current.opening })));
+      extra.push(explain);
+    }
+    side.append(...extra, graph, moves);
+    if (reviewData) side.append(reviewSummary({ counts: reviewData.counts, accuracy: reviewData.accuracy, names: { white: sideLabel(headers.white, 'White'), black: sideLabel(headers.black, 'Black') }, variant: 'chess' }));
+    side.append(gradeLegend({ variant: 'chess', open: !!legendOpen }));
+    const legend = side.querySelector('.grade-legend');
+    legend.addEventListener('toggle', () => { legendOpen = legend.open; });
   }
   layout.append(stage, side);
   root.append(layout);
@@ -354,6 +394,7 @@ function render() {
     pieceColor: prefs.pieceColor,
     pieceColors: pieceColors(prefs.pieceColor)
   });
+  if (current && current.grade && current.uci) markSquare(board, current.uci.slice(2, 4), current.grade);
   requestAnimationFrame(() => drawArrows(frame));
   const copies = el('div', 'analysis-tools');
   const fen = el('button', 'tool', 'Copy FEN');

@@ -43,6 +43,8 @@ jobs:
       - run: node assets/chess/human-rules.test.mjs
       - run: node assets/chess/queen/rules.test.mjs
       - run: node assets/chess/queen/search.test.mjs
+      - run: node assets/chess/review-grades.test.mjs
+      - run: node assets/chess/queen/review.test.mjs
       - run: node assets/chess/rating.test.mjs
       - run: node assets/chess/analysis-model.test.mjs
       - run: node assets/chess/account-menu.test.mjs
@@ -71,6 +73,9 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
       - run: node server/queen.browser.mjs
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+      - run: node server/review.browser.mjs
         env:
           CHROME_PATH: /usr/bin/google-chrome
       - run: node server/puzzle-seed.test.mjs

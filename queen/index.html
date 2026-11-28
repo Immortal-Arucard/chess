@@ -15,9 +15,10 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/site.css?v=31">
+<link rel="stylesheet" href="/assets/site.css?v=32">
 <link rel="stylesheet" href="/assets/chess/board.css">
-<link rel="stylesheet" href="/assets/chess/queen/queen.css?v=31">
+<link rel="stylesheet" href="/assets/chess/queen/queen.css?v=32">
+<link rel="stylesheet" href="/assets/chess/review.css?v=32">
 </head>
 <body class="sheet">
 <a class="skip" href="#main">Skip to content</a>
@@ -85,6 +86,18 @@
         <button type="button" class="tool" id="resume-game" hidden>Resume unfinished game</button>
       </div>
       <p id="setup-status" role="status"></p>
+      <details class="review-import" id="review-import">
+        <summary>Review a finished game</summary>
+        <p>Paste a Queen Checkmate PGN or a plain move list (like <code>e4 e5 Nf3</code> or <code>e2e4 e7e5</code>), or open a .pgn file. Every move is checked with the Queen Checkmate rules, then graded by the engine on this device.</p>
+        <label for="review-text">PGN or moves</label>
+        <textarea id="review-text" class="pgn" rows="5" spellcheck="false" autocomplete="off"></textarea>
+        <div class="review-import-actions">
+          <label class="tool review-file-label" for="review-file">Open file</label>
+          <input type="file" id="review-file" accept=".pgn,.txt,text/plain,application/x-chess-pgn" class="visually-hidden">
+          <button type="button" class="tool" id="review-start">Review game</button>
+        </div>
+        <p id="review-import-status" role="status"></p>
+      </details>
       <div id="board-preview"><div id="board"></div></div>
     </div>
     <div id="game-window" class="game-window" hidden role="dialog" aria-modal="true" aria-labelledby="game-window-title" tabindex="-1">
@@ -97,6 +110,7 @@
       <div id="end-panel" class="queen-end" hidden>
         <h2 id="end-title">Game over</h2>
         <p id="end-text"></p>
+        <button type="button" class="tool" id="review-game">Review game</button>
         <button type="button" class="tool" id="rematch">Play again</button>
         <button type="button" class="tool" id="to-setup">Change settings</button>
       </div>
@@ -125,7 +139,37 @@
       <textarea id="pgn" class="pgn" readonly aria-label="PGN of this game"></textarea>
       <button type="button" class="tool" id="download-pgn">Download PGN</button>
     </div>
-    <p class="credits">Rules and bot are original to this site and run on this device, with no connection needed. The bot is a JavaScript search in a worker; Stockfish does not play this variant. Standard pieces by Cburnett, <a href="/assets/chess/piece-sets-LICENSE.txt">CC BY-SA 3.0</a>. Bold and Contour pieces are original to this site.</p>
+    <section id="review-window" class="review-window" hidden aria-labelledby="review-title" tabindex="-1">
+      <h2 id="review-title">Game review</h2>
+      <p id="review-players"></p>
+      <p id="review-result"></p>
+      <fieldset id="review-depth">
+        <legend>Review depth</legend>
+        <button type="button" class="tool" data-mode="quick" aria-pressed="false">Quick</button>
+        <button type="button" class="tool" data-mode="normal" aria-pressed="true">Normal</button>
+        <button type="button" class="tool" data-mode="deep" aria-pressed="false">Deep</button>
+      </fieldset>
+      <div id="review-running">
+        <progress id="review-progress" class="review-progress" max="1" value="0"></progress>
+        <p id="review-status" role="status">Getting ready.</p>
+        <button type="button" class="tool" id="review-stop">Stop review</button>
+      </div>
+      <div id="review-body" hidden>
+        <div class="review-stage"><div id="review-bar-mount"></div><div id="review-board-mount"></div></div>
+        <div id="review-explain" class="review-explain" aria-live="polite"></div>
+        <div id="review-nav-mount"></div>
+        <button type="button" class="tool" id="review-show-best" aria-pressed="false">Show best move</button>
+        <button type="button" class="tool" id="review-flip">Flip board</button>
+        <div id="review-graph-mount"></div>
+        <h3>Moves</h3>
+        <ol id="review-moves" class="review-moves" aria-label="Graded moves"></ol>
+        <h3>Summary</h3>
+        <div id="review-summary-mount"></div>
+        <div id="review-legend-mount"></div>
+      </div>
+      <button type="button" class="tool" id="review-back">Back</button>
+    </section>
+    <p class="credits">Rules and bot are original to this site and run on this device, with no connection needed. The bot and the game review are a JavaScript search in a worker; Stockfish does not play this variant. Review grades use the same names as many chess sites, but the method, icons and code are original. Standard pieces by Cburnett, <a href="/assets/chess/piece-sets-LICENSE.txt">CC BY-SA 3.0</a>. Bold and Contour pieces are original to this site.</p>
   </div>
   <nav class="page-nav" aria-label="Sections">
   <h2>Sections</h2>
@@ -152,7 +196,7 @@
   </nav>
 </footer>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'});</script>
-<script src="/assets/site.js?v=31"></script>
-<script type="module" src="/queen/queen.js?v=31"></script>
+<script src="/assets/site.js?v=32"></script>
+<script type="module" src="/queen/queen.js?v=32"></script>
 </body>
 </html>

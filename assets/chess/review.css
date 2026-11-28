@@ -1,0 +1,62 @@
+/* Game review: grade badges, legend, accuracy, counts, eval bar and graph.
+   Shared by /analysis/ (normal chess) and /queen/ (Queen Checkmate). */
+.visually-hidden{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.grade-badge{display:inline-flex;align-items:center;gap:6px;vertical-align:middle}
+.grade-dot{display:inline-grid;place-items:center;width:1.45em;height:1.45em;min-width:1.45em;border-radius:50%;font:700 .78em/1 Inter,system-ui,sans-serif;letter-spacing:-.04em;box-shadow:0 0 0 1px rgba(255,255,255,.18) inset}
+.grade-badge.with-label .grade-name{color:#f1f1f1;font-weight:600}
+.grade-legend{margin:12px 0;border:1px solid var(--line);border-radius:12px;padding:8px 12px;background:#070b0f}
+.grade-legend summary{cursor:pointer;color:var(--sky);font-weight:600;min-height:40px;display:flex;align-items:center}
+.grade-legend-list{list-style:none;margin:6px 0;padding:0;display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr))}
+.grade-legend-list li{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;line-height:1.35}
+.grade-note{color:#bdbdbd;font-size:14px;flex:1 1 10rem}
+.grade-method h4{margin:10px 0 4px;color:#fff;font-size:15px}
+.grade-method ul{margin:0;padding-left:1.1em;color:#d0d0d0;font-size:14px;line-height:1.5}
+.review-summary{display:grid;gap:12px;margin:12px 0}
+.review-accuracy{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.review-acc{display:flex;flex-direction:column;align-items:center;padding:10px;border-radius:12px;border:1px solid var(--line);background:#0b0b0b}
+.review-acc-w{background:#f2f2f2;color:#111}
+.review-acc-b{background:#141414;color:#f2f2f2}
+.review-acc-name{font-size:14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.review-acc-value{font-size:30px;line-height:1.1}
+.review-acc-label{font-size:12px;opacity:.75;text-transform:uppercase;letter-spacing:.06em}
+.review-counts{width:100%;border-collapse:collapse;font-size:15px}
+.review-counts th,.review-counts td{padding:4px 6px;border-bottom:1px solid #222;text-align:center}
+.review-counts th[scope=row]{text-align:left;font-weight:400}
+.review-counts thead th{color:#aaa;font-weight:600;font-size:13px}
+.review-counts td.zero{color:#555}
+.review-bar{position:relative;width:22px;min-height:140px;border:1px solid var(--line);border-radius:8px;background:#1a1a1a;overflow:hidden;flex:none}
+.review-bar-fill{position:absolute;left:0;right:0;bottom:0;background:#f4f4f4;transition:height .25s ease}
+.review-bar.flipped .review-bar-fill{bottom:auto;top:0}
+.review-bar-text{position:absolute;left:0;right:0;top:6px;margin:auto;writing-mode:vertical-rl;font:700 10px/1 Inter,system-ui,sans-serif;color:#4fc3ff;text-align:center;white-space:nowrap;display:flex;align-items:center;justify-content:center;text-shadow:0 0 2px #000,0 0 2px #000}
+.review-bar.flipped .review-bar-text{top:auto;bottom:6px}
+.review-graph{position:relative;display:flex;align-items:stretch;gap:1px;height:84px;margin:10px 0;padding:0;border:1px solid var(--line);border-radius:10px;background:linear-gradient(#202020 0 50%,#0d0d0d 50% 100%);overflow:hidden}
+.review-graph::after{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px dashed #555;pointer-events:none}
+.review-graph-step{position:relative;flex:1 1 3px;min-width:3px;padding:0;margin:0;border:0;background:transparent;cursor:pointer}
+.review-graph-step:hover,.review-graph-step:focus-visible{background:rgba(79,195,255,.18);outline:none}
+.review-graph-step[aria-pressed="true"]{background:rgba(79,195,255,.35)}
+.review-graph-bar{position:absolute;left:0;right:0;display:block}
+.review-graph-bar.up{bottom:50%;background:#e9e9e9}
+.review-graph-bar.down{top:50%;background:#5b5b5b}
+.review-graph-dot{position:absolute;left:50%;width:8px;height:8px;margin-left:-4px;margin-bottom:-4px;border-radius:50%;box-shadow:0 0 0 1px #000}
+.review-nav{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}
+.review-nav .tool{min-height:44px;font-size:18px}
+.review-explain{display:flex;gap:8px;align-items:flex-start;min-height:3em;margin:8px 0;padding:10px 12px;border-radius:10px;background:#0b141a;border:1px solid #173244;color:#fff;line-height:1.45}
+.review-explain .grade-dot{font-size:18px}
+.review-progress{width:100%;height:10px;accent-color:var(--sky)}
+.review-moves{list-style:none;margin:8px 0;padding:0;display:grid;grid-template-columns:2.6em 1fr 1fr;gap:2px 4px;max-height:22rem;overflow:auto}
+.review-moves .num{color:#888;align-self:center;text-align:right;padding-right:4px}
+.review-moves button{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:36px;padding:4px 8px;border:1px solid transparent;border-radius:8px;background:#0d0d0d;color:#f1f1f1;font:inherit;text-align:left;cursor:pointer}
+.review-moves button[aria-current="true"]{border-color:var(--sky);background:#06202e}
+.review-moves .grade-dot{font-size:13px}
+.review-stage{display:flex;gap:8px;align-items:stretch;justify-content:center}
+.review-stage > div:first-child{display:flex}
+.review-stage .review-bar{min-height:0;height:auto}
+.review-stage .board{flex:1 1 auto;margin:0}
+@media (max-width:480px){
+  .grade-legend-list{grid-template-columns:1fr}
+  .review-acc-value{font-size:26px}
+  .review-bar{width:16px}
+}
+.square .board-grade{position:absolute;top:3%;right:3%;z-index:2;font-size:clamp(9px,2.6vw,14px);pointer-events:none}
+.square .board-grade .grade-dot{box-shadow:0 0 0 2px rgba(0,0,0,.55)}
+.square.is-best-hint{box-shadow:inset 0 0 0 3px #16a34a}
