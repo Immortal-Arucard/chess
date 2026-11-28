@@ -1,0 +1,16 @@
+.queen-rules ul{padding-left:1.1em;line-height:1.55}
+.queen-rules li{margin:0 0 8px}
+.queen-rules strong{color:#fff}
+.queen-start{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#start-game{min-width:10rem}
+.queen-end{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;padding:12px;border:2px solid var(--sky);border-radius:12px;background:#04121a}
+.queen-end h2{flex-basis:100%;margin:0;color:var(--sky)}
+.queen-end p{flex-basis:100%;margin:0;color:#fff;font-size:18px;line-height:1.45}
+.queen-reminder{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:8px 12px;color:#e8e8e8;line-height:1.5}
+.queen-reminder summary{cursor:pointer;color:var(--sky);font-weight:600;min-height:32px;display:flex;align-items:center}
+#engine-status[data-thinking="1"]::after{content:" …";}
+@media (max-width:480px){
+  .queen-play .play-toolbar{gap:8px}
+  .queen-play fieldset{flex:1 1 100%}
+  .game-window .board{width:min(100%,calc(100dvh - 220px));min-width:min(100%,18rem)}
+}
