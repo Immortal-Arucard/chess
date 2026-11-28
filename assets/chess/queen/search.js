@@ -17,6 +17,24 @@ export const DEFAULT_LEVEL = 3;
 export function levelOf(id) { return LEVELS.find((l) => l.id === Number(id)) || LEVELS[DEFAULT_LEVEL - 1]; }
 
 export const MATE = 100000;
+// Search score to review centipawns: mate in N plies becomes +/-(10000 - N).
+export function toCp(score) {
+  if (score >= MATE - 500) return 10000 - (MATE - score);
+  if (score <= -(MATE - 500)) return -(10000 - (MATE + score));
+  return Math.round(score);
+}
+
+// Review mode: deeper, no randomness, exact scores for the top two moves.
+export const REVIEW_DEPTHS = [
+  { id: 'quick', label: 'Quick', ms: 400, depth: 6 },
+  { id: 'normal', label: 'Normal', ms: 1000, depth: 9 },
+  { id: 'deep', label: 'Deep', ms: 2500, depth: 12 }
+];
+export function analyse(fen, options) {
+  const o = options || {};
+  const pick = REVIEW_DEPTHS.find((r) => r.id === o.mode) || REVIEW_DEPTHS[1];
+  return search(fen, { level: 5, ms: o.ms || pick.ms, depth: o.depth || pick.depth, multipv: 2, seenKeys: o.seenKeys });
+}
 // The king is an ordinary piece here, worth about a minor piece. A queen is
 // worth more than in standard chess because losing its safety loses the game.
 export const VALUES = { p: 100, n: 320, b: 330, r: 500, q: 950, k: 300 };
@@ -172,31 +190,47 @@ export function search(fen, options) {
   order(rootMoves);
   let scored = rootMoves.map((m) => ({ m, score: 0 }));
   let doneDepth = 0;
+  const exact = Math.max(1, Number(opts.multipv) || 1);
+  const noise = opts.multipv ? 0 : level.noise;
   for (let depth = 1; depth <= maxDepth; depth += 1) {
     const next = [];
     try {
-      let alpha = -Infinity;
+      // With multipv N the window stays open until N moves are scored, so
+      // the top N scores are exact; the rest are upper bounds.
+      const top = [];
       for (const entry of scored) {
         const m = entry.m;
         const u = makeMove(state, m);
         const key = positionKey(state);
+        const alpha = top.length >= exact ? top[exact - 1] : -Infinity;
         let score;
         if (seen.has(key) && opts.repeatCounts && opts.repeatCounts[key] >= 2) score = 0;
-        else score = -negamax(depth - 1, -Infinity, -alpha + level.noise + 1, 1);
+        else score = -negamax(depth - 1, -Infinity, -alpha + noise + 1, 1);
         unmakeMove(state, m, u);
         next.push({ m, score });
-        if (score > alpha) alpha = score;
+        top.push(score);
+        top.sort((a, b) => b - a);
+        if (top.length > exact) top.length = exact;
       }
     } catch (err) {
       if (!(err instanceof Timeout)) throw err;
-      // restore by reparsing; partial iteration is discarded
       break;
     }
     next.sort((a, b) => b.score - a.score);
     scored = next;
     doneDepth = depth;
     if (scored[0].score >= MATE - 100) break;
-    if (Date.now() - start > limit * 0.6) break;
+    if (Date.now() - start > limit * (opts.multipv ? 0.45 : 0.6)) break;
+  }
+  if (opts.multipv) {
+    return {
+      uci: uciOf(scored[0].m),
+      score: scored[0].score,
+      lines: scored.slice(0, exact).map((e) => ({ uci: uciOf(e.m), score: e.score, cp: toCp(e.score) })),
+      depth: doneDepth,
+      nodes,
+      ms: Date.now() - start
+    };
   }
   let pick = scored[0];
   if (level.noise > 0 && pick.score < MATE - 100) {

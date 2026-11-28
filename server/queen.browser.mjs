@@ -150,14 +150,14 @@ async function offline() {
     cached = await page.evaluate(async () => {
       const reg = await navigator.serviceWorker.getRegistration();
       if (!reg || !reg.active) return false;
-      const cache = await caches.open('chess-v31');
+      const cache = await caches.open('chess-v32');
       const keys = (await cache.keys()).map((k) => new URL(k.url).pathname);
       return ['/queen/', '/queen/queen.js', '/assets/chess/queen/rules.js', '/assets/chess/queen/search.js', '/assets/chess/queen/worker.js', '/assets/chess/queen/bot-client.js', '/assets/chess/queen/queen.css'].every((p) => keys.includes(p));
     });
     if (!cached) await new Promise((r) => setTimeout(r, 250));
   }
-  assert.equal(cached, true, 'chess-v31 did not precache the Queen Checkmate files');
-  ok('service worker chess-v31 precaches the Queen Checkmate page, rules, and bot');
+  assert.equal(cached, true, 'chess-v32 did not precache the Queen Checkmate files');
+  ok('service worker chess-v32 precaches the Queen Checkmate page, rules, and bot');
   await page.reload({ waitUntil: 'load' });
   await page.setOfflineMode(true);
   await page.reload({ waitUntil: 'load' });

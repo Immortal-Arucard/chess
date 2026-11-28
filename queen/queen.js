@@ -4,6 +4,9 @@ import { closeGameStage, syncGameStage } from '/assets/chess/game-stage.js';
 import { QueenGame, START_FEN } from '/assets/chess/queen/rules.js';
 import { DEFAULT_LEVEL, LEVELS, levelOf } from '/assets/chess/queen/search.js';
 import { createBot } from '/assets/chess/queen/bot-client.js';
+import { readQueenGame } from '/assets/chess/queen/pgn.js';
+import { reviewQueenGame } from '/assets/chess/queen/review.js';
+import { evalBar, evalGraph, explainMove, gradeBadge, gradeLegend, hintSquares, markSquare, navButtons, reviewSummary } from '/assets/chess/review-view.js';
 
 const SITE = 'https://chess.theworldgovernmentincorporated.com/queen/';
 const SETTINGS_KEY = 'chess.queen.settings';
@@ -34,12 +37,13 @@ let manual = null; // { result, text } for resignation
 let notice = '';
 
 function loadSettings() {
-  const clean = { mode: 'bot', player: 'w', level: DEFAULT_LEVEL };
+  const clean = { mode: 'bot', player: 'w', level: DEFAULT_LEVEL, reviewMode: 'normal' };
   try {
     const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
     if (raw && (raw.mode === 'bot' || raw.mode === 'pass')) clean.mode = raw.mode;
     if (raw && (raw.player === 'w' || raw.player === 'b')) clean.player = raw.player;
     if (raw && LEVELS.some((l) => l.id === Number(raw.level))) clean.level = Number(raw.level);
+    if (raw && ['quick', 'normal', 'deep'].includes(raw.reviewMode)) clean.reviewMode = raw.reviewMode;
   } catch (err) { /* defaults */ }
   return clean;
 }
@@ -170,13 +174,24 @@ function moveList() {
 function render() {
   document.body.dataset.phase = phase;
   document.body.dataset.mode = settings.mode;
-  windowEl.hidden = phase === 'setup';
-  document.body.classList.toggle('game-open', phase !== 'setup');
-  document.getElementById(phase === 'setup' ? 'board-preview' : 'board-mount').append(boardEl);
+  windowEl.hidden = phase === 'setup' || phase === 'review';
+  reviewEl.hidden = phase !== 'review';
+  document.body.classList.toggle('game-open', phase !== 'setup' && phase !== 'review');
+  // Leave the full-screen stage first: it parks the setup area off the page.
+  if (phase === 'setup' || phase === 'review') closeGameStage();
+  const mount = phase === 'setup' ? 'board-preview' : phase === 'review' ? 'review-board-mount' : 'board-mount';
+  document.getElementById(mount).append(boardEl);
+  if (phase === 'review') {
+    closeGameStage();
+    $('setup').hidden = true;
+    renderReview();
+    return;
+  }
   if (phase === 'setup') {
     paintSetup();
     paintBoard();
     closeGameStage();
+    $('setup').hidden = false;
     return;
   }
   const who = names();
@@ -359,9 +374,218 @@ $('download-pgn').addEventListener('click', () => {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 });
 
+// ---------- Game review ----------
+const reviewEl = $('review-window');
+const reviewBar = evalBar();
+$('review-bar-mount').append(reviewBar.node);
+let review = null;
+let reviewTicket = 0;
+
+function openReview({ startFen, ucis, who, resultText, from }) {
+  stopBot();
+  selected = null; pendingPromotion = null;
+  review = { startFen, ucis, who, resultText, from, data: null, index: 0, showBest: false, orientation: settings.mode === 'bot' && from === 'game' ? settings.player : 'w', error: '' };
+  phase = 'review';
+  render();
+  reviewEl.focus();
+  window.scrollTo(0, 0);
+  runReview();
+}
+
+async function runReview() {
+  if (!review) return;
+  const ticket = ++reviewTicket;
+  const mode = settings.reviewMode;
+  review.data = null; review.error = ''; review.running = true; review.done = 0; review.total = review.ucis.length + 1;
+  renderReview();
+  try {
+    const data = await reviewQueenGame({
+      startFen: review.startFen,
+      ucis: review.ucis,
+      analyse: (fen, keys) => bot.analyse(fen, { mode, seenKeys: keys }),
+      onProgress: (done, total) => { if (ticket === reviewTicket && review) { review.done = done; review.total = total; paintProgress(); } },
+      shouldStop: () => ticket !== reviewTicket
+    });
+    if (ticket !== reviewTicket || !review || !data) return;
+    review.data = data; review.running = false; review.index = 0; review.showBest = false;
+    renderReview();
+  } catch (err) {
+    if (ticket !== reviewTicket || !review) return;
+    review.running = false;
+    review.error = err && err.cancelled ? 'Review stopped.' : 'The review stopped: ' + (err && err.message || err);
+    renderReview();
+  }
+}
+
+function stopReview() {
+  reviewTicket += 1;
+  bot.cancel();
+  if (review) { review.running = false; if (!review.data) review.error = 'Review stopped. Pick a depth to start again.'; }
+}
+
+function paintProgress() {
+  const bar = $('review-progress');
+  bar.max = review.total || 1;
+  bar.value = review.done || 0;
+  $('review-status').textContent = review.error || ('Reviewing position ' + Math.min(review.total, (review.done || 0) + 1) + ' of ' + review.total + ' (' + settings.reviewMode + ' depth). The engine runs on this device.');
+}
+
+function reviewGo(where) {
+  if (!review || !review.data) return;
+  const last = review.data.moves.length;
+  if (where === 'start') review.index = 0;
+  else if (where === 'back') review.index = Math.max(0, review.index - 1);
+  else if (where === 'forward') review.index = Math.min(last, review.index + 1);
+  else if (where === 'end') review.index = last;
+  else if (typeof where === 'number') review.index = Math.max(0, Math.min(last, where));
+  review.showBest = false;
+  renderReview();
+}
+
+function paintReviewBoard() {
+  const data = review.data;
+  const move = review.index ? data.moves[review.index - 1] : null;
+  const showBest = review.showBest && move && move.bestUci;
+  const fen = showBest ? data.fens[review.index - 1] : data.fens[review.index];
+  const at = new QueenGame(fen);
+  const checks = at.checkSquares();
+  boardApi.render({
+    orientation: review.orientation,
+    pieces: at.pieces(),
+    selected: null,
+    legal: [],
+    lastMove: move && !showBest ? { from: move.uci.slice(0, 2), to: move.uci.slice(2, 4) } : null,
+    checkSquare: checks[0] || null,
+    interactive: false,
+    palette: prefs.palette,
+    pieceStyle: prefs.pieceStyle,
+    pieceColor: prefs.pieceColor,
+    pieceColors: pieceColors(prefs.pieceColor)
+  });
+  checks.forEach((sq) => { const cell = boardEl.querySelector('[data-square="' + sq + '"]'); if (cell) cell.classList.add('is-check'); });
+  if (showBest) hintSquares(boardEl, move.bestUci);
+  else if (move) markSquare(boardEl, move.uci.slice(2, 4), move.grade);
+  boardEl.dataset.turn = at.turn();
+}
+
+function renderReview() {
+  if (!review) return;
+  $('review-players').textContent = (review.who.white || 'White') + ' vs ' + (review.who.black || 'Black') + ' \u00b7 Queen Checkmate \u00b7 ' + Math.ceil(review.ucis.length / 2) + ' moves';
+  $('review-result').textContent = review.resultText || (review.data && review.data.result) || '';
+  $('review-depth').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === settings.reviewMode ? 'true' : 'false'));
+  $('review-back').textContent = review.from === 'game' ? 'Back to the game' : 'Back to Queen Checkmate';
+  const running = !review.data;
+  $('review-running').hidden = !running;
+  $('review-stop').hidden = !review.running;
+  $('review-body').hidden = running;
+  if (running) { paintProgress(); paintBoardPreviewOnly(); return; }
+  const data = review.data;
+  const move = review.index ? data.moves[review.index - 1] : null;
+  paintReviewBoard();
+  reviewBar.set(data.whiteEval[review.index], review.orientation);
+  const explain = $('review-explain');
+  explain.replaceChildren();
+  if (move) explain.append(gradeBadge(move.grade));
+  const words = document.createElement('span');
+  words.textContent = review.showBest && move && move.bestSan ? 'Showing the position before ' + move.san + ', with the best move ' + move.bestSan + ' outlined.' : explainMove(move);
+  explain.append(words);
+  const best = $('review-show-best');
+  best.hidden = !(move && move.bestSan);
+  best.setAttribute('aria-pressed', review.showBest ? 'true' : 'false');
+  best.textContent = review.showBest ? 'Show the played move' : 'Show best move';
+  $('review-nav-mount').replaceChildren(navButtons({ onGo: reviewGo }));
+  $('review-graph-mount').replaceChildren(evalGraph({ whiteEval: data.whiteEval, moves: data.moves, current: review.index, onPick: reviewGo }));
+  const list = $('review-moves');
+  list.replaceChildren();
+  for (let i = 0; i < data.moves.length; i += 2) {
+    const li = document.createElement('li');
+    li.style.display = 'contents';
+    const num = document.createElement('span');
+    num.className = 'num';
+    num.textContent = (i / 2 + 1) + '.';
+    li.append(num);
+    [data.moves[i], data.moves[i + 1]].forEach((m) => {
+      if (!m) { li.append(document.createElement('span')); return; }
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.ply = String(m.ply);
+      b.dataset.grade = m.grade;
+      const san = document.createElement('span');
+      san.textContent = m.san;
+      b.append(san, gradeBadge(m.grade));
+      b.setAttribute('aria-label', m.san + ', ' + m.label + (m.bestSan ? '. Best was ' + m.bestSan : ''));
+      if (m.ply === review.index) b.setAttribute('aria-current', 'true');
+      b.addEventListener('click', () => reviewGo(m.ply));
+      li.append(b);
+    });
+    list.append(li);
+  }
+  const current = list.querySelector('[aria-current="true"]');
+  if (current && current.scrollIntoView) current.scrollIntoView({ block: 'nearest' });
+  $('review-summary-mount').replaceChildren(reviewSummary({ counts: data.counts, accuracy: data.accuracy, names: review.who, variant: 'queen' }));
+  if (!$('review-legend-mount').firstChild) $('review-legend-mount').append(gradeLegend({ variant: 'queen' }));
+}
+
+function paintBoardPreviewOnly() {
+  const at = new QueenGame(review.startFen);
+  boardApi.render({ orientation: review.orientation, pieces: at.pieces(), selected: null, legal: [], lastMove: null, checkSquare: null, interactive: false, palette: prefs.palette, pieceStyle: prefs.pieceStyle, pieceColor: prefs.pieceColor, pieceColors: pieceColors(prefs.pieceColor) });
+  reviewBar.set(0, review.orientation);
+}
+
+function reviewFinishedGame() {
+  const res = result();
+  openReview({ startFen: game.startFen, ucis: game.ucis(), who: names(), resultText: res ? res.text + ' Result ' + res.result + '.' : '', from: 'game' });
+}
+
+function reviewImported() {
+  const status = $('review-import-status');
+  const read = readQueenGame($('review-text').value);
+  if (!read.ok) { status.textContent = read.error; return; }
+  if (!read.ucis.length) { status.textContent = 'No moves found. Paste a PGN or a move list first.'; return; }
+  status.textContent = '';
+  const h = read.headers || {};
+  openReview({ startFen: read.startFen, ucis: read.ucis, who: { white: h.white || 'White', black: h.black || 'Black' }, resultText: h.result && h.result !== '*' ? 'Result ' + h.result + '.' : '', from: 'import' });
+}
+
+$('review-game').addEventListener('click', reviewFinishedGame);
+$('review-start').addEventListener('click', reviewImported);
+$('review-file').addEventListener('change', async (event) => {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  if (file.size > 512 * 1024) { $('review-import-status').textContent = 'That file is too large for one game.'; return; }
+  $('review-text').value = await file.text();
+  event.target.value = '';
+  reviewImported();
+});
+$('review-depth').addEventListener('click', (event) => {
+  const b = event.target.closest('button[data-mode]');
+  if (!b || !review) return;
+  settings.reviewMode = b.dataset.mode;
+  saveSettings();
+  stopReview();
+  runReview();
+});
+$('review-stop').addEventListener('click', () => { stopReview(); renderReview(); });
+$('review-show-best').addEventListener('click', () => { if (review) { review.showBest = !review.showBest; renderReview(); } });
+$('review-flip').addEventListener('click', () => { if (review) { review.orientation = review.orientation === 'w' ? 'b' : 'w'; renderReview(); } });
+$('review-back').addEventListener('click', () => {
+  const from = review && review.from;
+  stopReview();
+  review = null;
+  if (from === 'game' && game.history.length) { phase = 'ended'; render(); windowEl.focus(); } else toSetup();
+});
+reviewEl.addEventListener('keydown', (event) => {
+  if (!review || !review.data || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) return;
+  const map = { ArrowLeft: 'back', ArrowRight: 'forward', Home: 'start', End: 'end' };
+  if (!map[event.key] || event.target.closest('.board')) return;
+  event.preventDefault();
+  reviewGo(map[event.key]);
+});
+
 // Test hook: lets automated checks load a position without playing it out.
 window.__queenCheckmate = {
   game: () => game,
+  review: () => review && review.data,
   load(fen, opts) {
     stopBot();
     const o = opts || {};

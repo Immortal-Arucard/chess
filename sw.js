@@ -1,4 +1,4 @@
-const CACHE = 'chess-v31';
+const CACHE = 'chess-v32';
 const ROUTES = [
   '/',
   '/theory/',
@@ -32,6 +32,8 @@ const ASSETS = [
   '/assets/chess/queen/worker.js',
   '/assets/chess/queen/bot-client.js',
   '/assets/chess/queen/queen.css',
+  '/assets/chess/queen/pgn.js',
+  '/assets/chess/queen/review.js',
   '/puzzles/',
   '/puzzles/index.html',
   '/analysis/',
@@ -62,6 +64,12 @@ const ASSETS = [
   '/assets/chess/analysis-model.js',
   '/assets/chess/analysis-engine.js',
   '/assets/chess/analysis.css',
+  '/assets/chess/review-grades.js',
+  '/assets/chess/review-material.js',
+  '/assets/chess/review-chess.js',
+  '/assets/chess/review-view.js',
+  '/assets/chess/review.css',
+  '/assets/chess/opening-book.js',
   '/assets/chess/account-menu.js',
   '/assets/chess/chess-section.js',
   '/assets/account-sections.js',

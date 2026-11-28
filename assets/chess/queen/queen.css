@@ -14,3 +14,17 @@
   .queen-play fieldset{flex:1 1 100%}
   .game-window .board{width:min(100%,calc(100dvh - 220px));min-width:min(100%,18rem)}
 }
+.review-import{margin-top:14px;border:1px solid var(--line);border-radius:12px;padding:8px 12px;color:#e8e8e8;line-height:1.5}
+.review-import summary{cursor:pointer;color:var(--sky);font-weight:600;min-height:44px;display:flex;align-items:center}
+.review-import label[for=review-text]{display:block;margin-top:6px;color:#fff}
+.review-import-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.review-file-label{display:inline-flex;align-items:center}
+.review-window{margin-top:8px}
+.review-window:focus{outline:none}
+.review-window h2{margin-top:0}
+#review-players,#review-result,#review-status{color:#e8e8e8;line-height:1.5;margin:4px 0}
+#review-depth{margin:8px 0}
+.review-window .board{width:min(100%,32rem,calc(100dvh - 260px));min-width:min(100%,17rem);margin:0}
+@media (max-width:480px){
+  .review-window .board{width:min(calc(100% - 22px),calc(100dvh - 230px))}
+}
